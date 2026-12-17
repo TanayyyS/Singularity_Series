@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   Link2,
+  Pencil,
   Radio,
   ShieldCheck,
   UserPlus,
@@ -13,7 +14,7 @@ import {
 import { ArcadeButton } from "@/components/ui/ArcadeButton";
 import { Modal } from "@/components/ui/Modal";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { PixelSprite, PixelStar } from "@/components/arcade/PixelSprite";
+import { PixelSprite } from "@/components/arcade/PixelSprite";
 import { SQUAD_SLOTS } from "@/lib/constants";
 import type { MissionAction } from "@/lib/story";
 import type { MissionState, Player } from "@/types/mission";
@@ -27,6 +28,8 @@ interface SquadScreenProps {
 
 interface InviteDialogProps {
   slot: Player | null;
+  initialName: string;
+  editing: boolean;
   existingNames: string[];
   onClose: () => void;
   onJoin: (player: Player) => void;
@@ -34,6 +37,8 @@ interface InviteDialogProps {
 
 function InviteDialog({
   slot,
+  initialName,
+  editing,
   existingNames,
   onClose,
   onJoin,
@@ -46,11 +51,11 @@ function InviteDialog({
 
   useEffect(() => {
     if (slot) {
-      setName("");
+      setName(initialName);
       setError(null);
       setLinking(false);
     }
-  }, [slot]);
+  }, [slot, initialName]);
 
   useEffect(() => {
     return () => {
@@ -98,7 +103,7 @@ function InviteDialog({
     <Modal
       open={Boolean(slot)}
       onClose={onClose}
-      title={`PLAYER LINK // 0${slot.number}`}
+      title={`${editing ? "PLAYER EDIT" : "PLAYER LINK"} // 0${slot.number}`}
       hideClose={linking}
     >
       <form onSubmit={handleSubmit} noValidate>
@@ -114,9 +119,11 @@ function InviteDialog({
               PLAYER 0{slot.number}
             </p>
             <p className="mt-1 text-[11px] leading-snug text-[#8FA6BD]">
-              {slot.role === "Captain"
-                ? "The channel is open. Enter your name to lock the captain slot."
-                : "The channel is open. Enter this player's name to lock the signal."}
+              {editing
+                ? "The channel is open. Update this player's linked name for the same slot."
+                : slot.role === "Captain"
+                  ? "The channel is open. Enter your name to lock the captain slot."
+                  : "The channel is open. Enter this player's name to lock the signal."}
             </p>
           </div>
         </div>
@@ -155,7 +162,9 @@ function InviteDialog({
             id="invite-help"
             className="mt-2 font-mono text-[8px] tracking-[0.08em] leading-relaxed text-[#627A92]"
           >
-            PLAYER 0{slot.number} WILL RECEIVE A LINKED SIGNAL.
+            {editing
+              ? `PLAYER 0${slot.number} WILL KEEP THE SAME SLOT WITH THE NEW NAME.`
+              : `PLAYER 0${slot.number} WILL RECEIVE A LINKED SIGNAL.`}
           </p>
         )}
 
@@ -166,7 +175,9 @@ function InviteDialog({
           >
             <div className="flex items-center gap-2 font-mono text-[9px] tracking-[0.12em] text-[#A5F3FC]">
               <Radio size={12} className="animate-pulse" aria-hidden="true" />
-              LINKING PLAYER 0{slot.number}...
+              {editing
+                ? `UPDATING PLAYER 0${slot.number}...`
+                : `LINKING PLAYER 0${slot.number}...`}
             </div>
             <div className="mt-2 h-1 overflow-hidden rounded bg-[#0C2A3A]">
               <motion.div
@@ -192,7 +203,13 @@ function InviteDialog({
               )
             }
           >
-            {linking ? "Linking..." : "Confirm join"}
+            {linking
+              ? editing
+                ? "Saving..."
+                : "Linking..."
+              : editing
+                ? "Save changes"
+                : "Confirm join"}
           </ArcadeButton>
           <ArcadeButton
             variant="ghost"
@@ -211,9 +228,11 @@ function InviteDialog({
 function SquadSlots({
   members,
   onInvite,
+  onEdit,
 }: {
   members: Player[];
   onInvite: (slot: Player) => void;
+  onEdit: (member: Player) => void;
 }) {
   return (
     <div className="grid gap-2.5 sm:grid-cols-2">
@@ -252,10 +271,15 @@ function SquadSlots({
                   SIGNAL LOCKED
                 </p>
               </div>
-              <PixelStar
-                size={9}
-                className="absolute right-2.5 top-2.5 opacity-50"
-              />
+              <button
+                type="button"
+                onClick={() => onEdit(member)}
+                className="flex min-h-9 shrink-0 items-center gap-1 rounded border border-[#3B607A] bg-[#102236] px-2 py-1.5 font-mono text-[8px] tracking-[0.1em] text-[#C6E9F5] transition-colors hover:border-[#67E8F9] hover:bg-[#132B41]"
+                aria-label={`Edit player ${index} name`}
+              >
+                <Pencil size={11} aria-hidden="true" />
+                EDIT
+              </button>
             </motion.div>
           );
         }
@@ -316,6 +340,9 @@ export function SquadScreen({
   const sound = useUiSound();
   const isComplete = state.stage === "squadConfirmed";
   const count = state.squad.members.length;
+  const editingMember = inviteSlot
+    ? (state.squad.members.find((member) => member.id === inviteSlot.id) ?? null)
+    : null;
   const captainLinked = state.squad.members.some((member) => member.id === "p1");
   const missingCopy =
     count === 0
@@ -327,10 +354,16 @@ export function SquadScreen({
           : "One signal still missing.";
 
   function handleJoin(player: Player) {
-    const willComplete = state.squad.members.length === 3;
-    dispatch({ type: "JOIN_PLAYER", player });
-    notify(`PLAYER 0${player.number} HAS JOINED THE SQUAD`);
-    if (willComplete) sound.play("success");
+    const isEdit = state.squad.members.some((member) => member.id === player.id);
+    if (isEdit) {
+      dispatch({ type: "EDIT_PLAYER", player });
+      notify(`PLAYER 0${player.number} NAME UPDATED`);
+    } else {
+      const willComplete = state.squad.members.length === 3;
+      dispatch({ type: "JOIN_PLAYER", player });
+      notify(`PLAYER 0${player.number} HAS JOINED THE SQUAD`);
+      if (willComplete) sound.play("success");
+    }
     setInviteSlot(null);
   }
 
@@ -523,8 +556,48 @@ export function SquadScreen({
             sound.play("select");
             setInviteSlot(slot);
           }}
+          onEdit={(member) => {
+            sound.play("select");
+            setInviteSlot(member);
+          }}
         />
       </div>
+
+      {count === 4 && (
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3 }}
+          className="mt-4 flex flex-col gap-3 rounded-lg border border-[#245544] bg-[linear-gradient(180deg,#0F2A23,#0B1D19)] p-3.5 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-center gap-2.5">
+            <CheckCircle2
+              size={16}
+              className="shrink-0 text-[#34D399]"
+              aria-hidden="true"
+            />
+            <div className="min-w-0">
+              <p className="font-mono text-[7.5px] tracking-[0.16em] text-[#6FAF95]">
+                SQUAD READY — 4/4
+              </p>
+              <p className="mt-0.5 font-display text-sm font-semibold text-[#F0FFF9]">
+                All four signals are linked.
+              </p>
+            </div>
+          </div>
+          <ArcadeButton
+            variant="primary"
+            onClick={() => {
+              sound.play("success");
+              dispatch({ type: "SQUAD_COMPLETE" });
+            }}
+            iconRight={<ArrowRight size={15} aria-hidden="true" />}
+            className="w-full sm:w-auto"
+          >
+            Continue to Mission 02
+          </ArcadeButton>
+        </motion.div>
+      )}
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#223348] pt-4">
         <div className="flex items-center gap-2 font-mono text-[8px] tracking-[0.12em] text-[#5E758C]">
@@ -541,7 +614,11 @@ export function SquadScreen({
 
       <InviteDialog
         slot={inviteSlot}
-        existingNames={state.squad.members.map((member) => member.name)}
+        initialName={editingMember?.name ?? ""}
+        editing={Boolean(editingMember)}
+        existingNames={state.squad.members
+          .filter((member) => member.id !== editingMember?.id)
+          .map((member) => member.name)}
         onClose={() => setInviteSlot(null)}
         onJoin={handleJoin}
       />

@@ -212,13 +212,6 @@ function validateState(value: unknown): MissionState | null {
   // the app starts clean rather than showing an impossible scene.
   if (stageAtLeast(stage, "squadConfirmed") && members.length !== 4) return null;
   if (
-    stageAtLeast(stage, "squadFormation") &&
-    !stageAtLeast(stage, "squadConfirmed") &&
-    members.length > 3
-  ) {
-    return null;
-  }
-  if (
     stageAtLeast(stage, "challengeConfirmed") &&
     (!state.challenge.confirmed || !state.challenge.trackId)
   ) {

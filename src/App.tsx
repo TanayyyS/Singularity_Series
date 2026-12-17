@@ -20,7 +20,7 @@ import { useDirectorMode } from "@/hooks/useDirectorMode";
 import { useMission } from "@/hooks/useMission";
 import { STAGE_META } from "@/lib/constants";
 import { STAGE_ORDER } from "@/lib/constants";
-import type { MissionAction } from "@/lib/story";
+import { getPreviousStage, type MissionAction } from "@/lib/story";
 import type { MissionState, Stage } from "@/types/mission";
 
 function CurrentScreen({
@@ -108,7 +108,12 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <SoundProvider>
-        <ArcadeShell stage={state.stage} storageUnavailable={storageUnavailable}>
+        <ArcadeShell
+          stage={state.stage}
+          storageUnavailable={storageUnavailable}
+          canGoBack={getPreviousStage(state.stage) !== null}
+          onBack={() => dispatch({ type: "BACK" })}
+        >
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={`${state.stage}-${sceneEpoch}`}

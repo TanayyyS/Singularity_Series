@@ -28,6 +28,7 @@ export type MissionAction =
   | { type: "BOOT_GRANT" }
   | { type: "START_SQUAD" }
   | { type: "JOIN_PLAYER"; player: Player }
+  | { type: "EDIT_PLAYER"; player: Player }
   | { type: "SQUAD_COMPLETE" }
   | { type: "OPEN_CHALLENGES" }
   | { type: "SELECT_TRACK"; trackId: TrackId }
@@ -47,9 +48,35 @@ export type MissionAction =
   | { type: "PAYMENT_SUCCESS" }
   | { type: "OPEN_CHECKIN" }
   | { type: "CHECKIN_COMPLETE" }
+  | { type: "BACK" }
   | { type: "RESET" }
   | { type: "RESET_SCENE" }
   | { type: "JUMP"; target: Stage };
+
+/**
+ * One-step backward navigation map. Back is available from the Assemble Your
+ * Squad screen onward; every earlier screen has no back target.
+ */
+const BACK_TARGET: Partial<Record<Stage, Stage>> = {
+  squadFormation: "accessGranted",
+  squadConfirmed: "squadFormation",
+  challengeSelection: "squadConfirmed",
+  challengeConfirmed: "challengeSelection",
+  ideaSubmission: "challengeConfirmed",
+  ideaReview: "ideaSubmission",
+  ideaSubmitted: "ideaReview",
+  underReview: "ideaSubmitted",
+  resultsAvailable: "underReview",
+  shortlistReveal: "resultsAvailable",
+  paymentSimulation: "shortlistReveal",
+  paymentConfirmed: "paymentSimulation",
+  eventCheckIn: "paymentConfirmed",
+  eventConfirmed: "eventCheckIn",
+};
+
+export function getPreviousStage(stage: Stage): Stage | null {
+  return BACK_TARGET[stage] ?? null;
+}
 
 export function hasCompleteSquad(state: MissionState): boolean {
   return (
@@ -204,6 +231,35 @@ export function missionReducer(
         : nextState;
     }
 
+    case "EDIT_PLAYER": {
+      if (state.stage !== "squadFormation") return state;
+      const existing = state.squad.members.find(
+        (member) => member.id === action.player.id,
+      );
+      if (!existing) return state;
+
+      const cleanName = normalizeProjectName(action.player.name).slice(0, 24);
+      if (cleanName.length < 2) return state;
+      if (
+        state.squad.members.some(
+          (member) =>
+            member.id !== existing.id &&
+            member.name.toLowerCase() === cleanName.toLowerCase(),
+        )
+      ) {
+        return state;
+      }
+
+      return {
+        ...state,
+        squad: {
+          members: state.squad.members.map((member) =>
+            member.id === existing.id ? { ...member, name: cleanName } : member,
+          ),
+        },
+      };
+    }
+
     case "SQUAD_COMPLETE":
       return state.stage === "squadFormation" &&
         state.squad.members.length === 4
@@ -345,6 +401,11 @@ export function missionReducer(
             checkIn: { status: "complete", completedAt: nowIso() },
           }
         : state;
+
+    case "BACK": {
+      const target = getPreviousStage(state.stage);
+      return target ? withStage(state, target) : state;
+    }
 
     case "RESET":
       return createInitialState();

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Volume2, VolumeX } from "lucide-react";
 import { STAGE_META } from "@/lib/constants";
 import { useUiSound } from "@/hooks/useSound";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,8 @@ import type { Stage } from "@/types/mission";
 interface ArcadeShellProps {
   stage: Stage;
   storageUnavailable: boolean;
+  canGoBack?: boolean;
+  onBack?: () => void;
   children: ReactNode;
 }
 
@@ -44,6 +46,8 @@ function MissionPips({ active }: { active: number }) {
 export function ArcadeShell({
   stage,
   storageUnavailable,
+  canGoBack = false,
+  onBack,
   children,
 }: ArcadeShellProps) {
   const meta = STAGE_META[stage];
@@ -100,6 +104,20 @@ export function ArcadeShell({
                   <VolumeX size={15} aria-hidden="true" />
                 )}
               </button>
+              {canGoBack && onBack && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => {
+                    sound.play("select");
+                    onBack();
+                  }}
+                  aria-label="Go back to the previous screen"
+                  title="Back"
+                >
+                  <ArrowLeft size={15} aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
 
